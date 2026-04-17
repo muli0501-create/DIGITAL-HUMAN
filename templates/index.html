@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数字人对话系统</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg: #0a0e1a; --bg2: #111827; --bg3: #1f2937;
+    --text: #f1f5f9; --text2: #94a3b8; --text3: #64748b;
+    --accent: #3b82f6; --accent2: #60a5fa;
+    --green: #22c55e; --red: #ef4444; --amber: #f59e0b;
+    --border: rgba(255,255,255,0.08); --glass: rgba(17,24,39,0.85);
+    --radius: 16px;
+  }
+  body { font-family: 'Noto Sans SC', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+
+  /* Layout */
+  .app { display: flex; height: 100vh; }
+  .avatar-panel { width: 480px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; background: radial-gradient(ellipse at 50% 60%, rgba(59,130,246,0.06), transparent 70%); border-right: 1px solid var(--border); }
+  .chat-panel { flex: 1; display: flex; flex-direction: column; }
+
+  /* Avatar area */
+  .avatar-container { position: relative; width: 400px; height: 400px; border-radius: 24px; overflow: hidden; background: var(--bg2); border: 1px solid var(--border); }
+  .avatar-container video, .avatar-container img {
+    width: 100%; height: 100%; object-fit: cover;
+    transition: opacity 0.3s;
+  }
+  .avatar-placeholder {
+    width: 100%; height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px;
+    color: var(--text3); font-size: 14px;
+  }
+  .avatar-placeholder .icon { font-size: 48px; opacity: 0.5; }
+
+  /* Upload overlay */
+  .upload-overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    background: rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.3s;
+    cursor: pointer; border-radius: 24px; z-index: 10;
+  }
+  .avatar-container:hover .upload-overlay { opacity: 1; }
+  .upload-overlay span { color: #fff; font-size: 13px; }
+
+  /* Speaking indicator */
+  .speaking-ring {
+    position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%);
+    width: 60px; height: 60px; border-radius: 50%;
+    border: 2px solid var(--accent); opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .speaking-ring.active {
+    opacity: 1;
+    animation: ring-pulse 1.5s ease infinite;
+  }
+  @keyframes ring-pulse {
+    0%,100% { transform: translateX(-50%) scale(1); opacity: 0.6; }
+    50% { transform: translateX(-50%) scale(1.3); opacity: 0; }
+  }
+
+  /* Waveform */
+  .waveform { display: flex; align-items: center; gap: 2px; height: 40px; margin-top: 24px; }
+  .waveform .bar {
+    width: 3px; border-radius: 2px; background: var(--accent);
+    transition: height 0.1s, background 0.3s;
+    height: 4px;
+  }
+  .waveform.active .bar { animation: wave 0.6s ease-in-out infinite alternate; }
+  @keyframes wave { from { height: 4px; } to { height: 32px; } }
+
+  /* Status */
+  .status-bar {
+    margin-top: 16px; display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--text2);
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--text3); transition: all 0.3s;
+  }
+  .status-dot.listening { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: pulse 1s infinite; }
+  .status-dot.thinking { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 1s infinite; }
+  .status-dot.speaking { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .status-dot.synthesizing { background: var(--accent2); animation: pulse 0.8s infinite; }
+  .status-dot.rendering { background: #a855f7; animation: pulse 0.8s infinite; }
+  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+
+  /* Header */
+  .header {
+    padding: 12px 20px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  .persona-tabs { display: flex; gap: 6px; }
+  .persona-tab {
+    padding: 6px 16px; border-radius: 20px; border: 1px solid var(--border);
+    background: transparent; color: var(--text2); font-size: 12px;
+    cursor: pointer; transition: all 0.2s; font-family: inherit;
+  }
+  .persona-tab.active { border-color: var(--accent); color: var(--accent); background: rgba(59,130,246,0.1); }
+  .persona-tab:hover { border-color: var(--text3); }
+
+  /* Settings */
+  .settings-panel {
+    padding: 16px 20px; background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    display: none; flex-direction: column; gap: 12px; font-size: 13px;
+    animation: slideDown 0.2s ease;
+  }
+  .settings-panel.open { display: flex; }
+  @keyframes slideDown { from { opacity:0; transform: translateY(-8px); } to { opacity:1; transform: translateY(0); } }
+  .setting-row { display: flex; align-items: center; gap: 12px; }
+  .setting-row label { color: var(--text2); min-width: 80px; }
+  .setting-row input[type=text], .setting-row textarea {
+    flex: 1; padding: 8px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg3);
+    color: var(--text); font-family: inherit; font-size: 12px;
+  }
+  .setting-row textarea { min-height: 60px; resize: vertical; }
+  .btn-sm {
+    padding: 4px 14px; border-radius: 12px; border: none;
+    font-size: 12px; cursor: pointer; font-family: inherit;
+    transition: all 0.2s;
+  }
+
+  /* Chat */
+  .chat-messages {
+    flex: 1; padding: 20px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .chat-messages::-webkit-scrollbar { width: 4px; }
+  .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .msg { display: flex; animation: fadeUp 0.3s ease; max-width: 80%; }
+  .msg.user { align-self: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+  .msg-bubble {
+    padding: 10px 16px; font-size: 14px; line-height: 1.7;
+    word-break: break-word; border-radius: 18px;
+  }
+  .msg.user .msg-bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.assistant .msg-bubble { background: var(--bg3); color: var(--text); border-bottom-left-radius: 4px; }
+  @keyframes fadeUp { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform: translateY(0); } }
+
+  .typing-dots { display: flex; gap: 6px; padding: 12px 16px; }
+  .typing-dots span {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    animation: pulse 1s ease infinite;
+  }
+  .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+  /* Input */
+  .input-bar {
+    padding: 12px 20px; border-top: 1px solid var(--border);
+    display: flex; gap: 10px; align-items: center;
+  }
+  .mic-btn {
+    width: 48px; height: 48px; border-radius: 50%; border: none;
+    background: var(--accent); color: #fff; font-size: 20px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s; flex-shrink: 0;
+  }
+  .mic-btn:hover { transform: scale(1.05); }
+  .mic-btn.recording { background: var(--red); box-shadow: 0 0 20px rgba(239,68,68,0.4); }
+  .mic-btn:active { transform: scale(0.95); }
+
+  .input-wrap {
+    flex: 1; display: flex; align-items: center;
+    border: 1px solid var(--border); border-radius: 24px;
+    padding: 0 4px 0 16px; background: var(--bg2);
+    transition: border-color 0.2s;
+  }
+  .input-wrap:focus-within { border-color: var(--accent); }
+  .input-wrap input {
+    flex: 1; border: none; background: transparent; padding: 12px 0;
+    color: var(--text); font-size: 14px; font-family: inherit; outline: none;
+  }
+  .input-wrap input::placeholder { color: var(--text3); }
+  .send-btn {
+    width: 36px; height: 36px; border-radius: 50%; border: none;
+    background: var(--accent); color: #fff; font-size: 16px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+  }
+  .send-btn:disabled { background: var(--bg3); cursor: default; }
+
+  .stop-btn {
+    width: 48px; height: 48px; border-radius: 50%;
+    border: 2px solid var(--red); background: transparent; color: var(--red);
+    font-size: 16px; cursor: pointer; display: flex; align-items: center;
+    justify-content: center; flex-shrink: 0; animation: fadeUp 0.2s;
+  }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .app { flex-direction: column; }
+    .avatar-panel { width: 100%; height: 320px; flex-direction: row; gap: 20px; border-right: none; border-bottom: 1px solid var(--border); }
+    .avatar-container { width: 240px; height: 240px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Left: Avatar -->
+  <div class="avatar-panel">
+    <div class="avatar-container" id="avatarContainer">
+      <!-- Real human video/image displayed here -->
+      <video id="avatarVideo" autoplay loop muted playsinline style="display:none"></video>
+      <img id="avatarImage" style="display:none" />
+      <div id="avatarPlaceholder" class="avatar-placeholder">
+        <div class="icon">👤</div>
+        <div>点击上传真人照片或视频</div>
+        <div style="font-size:12px;color:var(--text3)">支持 JPG / PNG / MP4</div>
+      </div>
+      <div class="upload-overlay" onclick="document.getElementById('fileInput').click()">
+        <div style="font-size:32px">📷</div>
+        <span>更换形象</span>
+      </div>
+      <input type="file" id="fileInput" accept="image/*,video/*" style="display:none" onchange="uploadAvatar(this)">
+
+      <!-- Speaking video overlay (lip-synced) -->
+      <video id="speakingVideo" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" playsinline></video>
+    </div>
+
+    <div class="speaking-ring" id="speakingRing"></div>
+
+    <div class="waveform" id="waveform">
+      <script>
+        // Generate waveform bars
+        for(let i=0;i<30;i++){
+          document.write(`<div class="bar" style="animation-delay:${i*0.04}s"></div>`);
+        }
+      </script>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">等待连接</span>
+    </div>
+  </div>
+
+  <!-- Right: Chat -->
+  <div class="chat-panel">
+    <div class="header">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="font-size:18px;font-weight:500">数字人对话系统</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="persona-tabs" id="personaTabs"></div>
+        <button class="btn-sm" style="background:var(--bg3);color:var(--text2)" onclick="toggleSettings()">⚙️ 设置</button>
+      </div>
+    </div>
+
+    <div class="settings-panel" id="settingsPanel">
+      <div class="setting-row">
+        <label>LLM 地址</label>
+        <input type="text" id="cfgLlmBase" placeholder="https://api.deepseek.com/v1" />
+      </div>
+      <div class="setting-row">
+        <label>API Key</label>
+        <input type="text" id="cfgLlmKey" placeholder="sk-..." />
+      </div>
+      <div class="setting-row">
+        <label>模型名称</label>
+        <input type="text" id="cfgLlmModel" value="deepseek-chat" />
+      </div>
+      <div class="setting-row">
+        <label>领域知识</label>
+        <textarea id="cfgKnowledge" placeholder="输入专业领域知识，数字人会基于这些知识回答..."></textarea>
+      </div>
+      <div class="setting-row">
+        <label></label>
+        <button class="btn-sm" style="background:var(--accent);color:#fff" onclick="applySettings()">应用设置</button>
+      </div>
+    </div>
+
+    <div class="chat-messages" id="chatMessages"></div>
+
+    <div class="input-bar">
+      <button class="mic-btn" id="micBtn"
+        onmousedown="startRecording()" onmouseup="stopRecording()"
+        ontouchstart="startRecording()" ontouchend="stopRecording()"
+        title="按住说话">🎤</button>
+      <div class="input-wrap">
+        <input type="text" id="textInput" placeholder="输入消息，或按住麦克风说话..."
+          onkeydown="if(event.key==='Enter')sendText()" />
+        <button class="send-btn" id="sendBtn" onclick="sendText()">↑</button>
+      </div>
+      <button class="stop-btn" id="stopBtn" style="display:none" onclick="stopSpeaking()" title="停止">⏹</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────
+let ws = null;
+let currentPersona = 'customer_service';
+let isRecording = false;
+let mediaRecorder = null;
+let audioChunks = [];
+let currentAudio = null;
+let personas = {};
+
+const STATUS_MAP = {
+  idle: '待命中',
+  listening: '聆听中...',
+  recognizing: '识别语音...',
+  thinking: '思考中...',
+  synthesizing: '合成语音...',
+  rendering: '渲染视频...',
+  speaking: '说话中...',
+};
+
+// ── DOM refs ───────────────────────────────────────────────
+const chatMessages = document.getElementById('chatMessages');
+const textInput = document.getElementById('textInput');
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const waveform = document.getElementById('waveform');
+const speakingRing = document.getElementById('speakingRing');
+const avatarVideo = document.getElementById('avatarVideo');
+const avatarImage = document.getElementById('avatarImage');
+const avatarPlaceholder = document.getElementById('avatarPlaceholder');
+const speakingVideo = document.getElementById('speakingVideo');
+const micBtn = document.getElementById('micBtn');
+const stopBtn = document.getElementById('stopBtn');
+const personaTabs = document.getElementById('personaTabs');
+
+// ── Init ───────────────────────────────────────────────────
+async function init() {
+  // Load config
+  try {
+    const resp = await fetch('/api/config');
+    const cfg = await resp.json();
+    personas = cfg.personas || {};
+    currentPersona = cfg.default_persona || 'customer_service';
+
+    // Show avatar if configured
+    if (cfg.avatar_video) showAvatarVideo(cfg.avatar_video);
+    else if (cfg.avatar_image) showAvatarImage(cfg.avatar_image);
+
+    renderPersonaTabs();
+  } catch(e) {
+    console.warn('Config load failed, using defaults');
+    personas = {
+      customer_service: { name: '智能客服', greeting: '您好！请问有什么可以帮您？' },
+      live_host: { name: '带货主播', greeting: '家人们欢迎来到直播间！' },
+      teacher: { name: 'AI教师', greeting: '同学你好！有问题尽管问！' },
+      assistant: { name: '通用助手', greeting: '你好！有什么需要帮忙的？' },
+    };
+    renderPersonaTabs();
+  }
+
+  connectWebSocket();
+}
+
+function renderPersonaTabs() {
+  const icons = { customer_service:'🎧', live_host:'🎙️', teacher:'📚', assistant:'🤖' };
+  personaTabs.innerHTML = Object.entries(personas).map(([k,v]) =>
+    `<button class="persona-tab ${k===currentPersona?'active':''}"
+       onclick="switchPersona('${k}')">${icons[k]||'🤖'} ${v.name}</button>`
+  ).join('');
+}
+
+// ── WebSocket ──────────────────────────────────────────────
+function connectWebSocket() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/chat`);
+
+  ws.onopen = () => {
+    setStatus('idle');
+    console.log('[WS] connected');
+  };
+
+  ws.onclose = () => {
+    setStatus('idle');
+    statusText.textContent = '连接断开，重连中...';
+    setTimeout(connectWebSocket, 3000);
+  };
+
+  ws.onerror = (e) => {
+    console.error('[WS] error', e);
+  };
+
+  ws.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    handleMessage(data);
+  };
+}
+
+function handleMessage(data) {
+  switch(data.type) {
+    case 'greeting':
+      addMessage('assistant', data.text);
+      break;
+
+    case 'status':
+      setStatus(data.status);
+      break;
+
+    case 'user_text':
+      addMessage('user', data.text);
+      break;
+
+    case 'reply':
+      addMessage('assistant', data.text);
+      break;
+
+    case 'speech':
+      // Play audio
+      playAudio(data.audio);
+      // Play lip-synced video if available
+      if (data.video) {
+        playSpeakingVideo(data.video);
+      }
+      break;
+
+    case 'error':
+      addMessage('assistant', '⚠️ ' + data.message);
+      setStatus('idle');
+      break;
+
+    case 'ack':
+      console.log('[ACK]', data.message);
+      break;
+  }
+}
+
+// ── Status ─────────────────────────────────────────────────
+function setStatus(s) {
+  statusDot.className = 'status-dot ' + s;
+  statusText.textContent = STATUS_MAP[s] || s;
+
+  const isSpeaking = s === 'speaking';
+  waveform.classList.toggle('active', isSpeaking);
+  speakingRing.classList.toggle('active', isSpeaking);
+  stopBtn.style.display = isSpeaking ? 'flex' : 'none';
+}
+
+// ── Chat messages ──────────────────────────────────────────
+function addMessage(role, text) {
+  // Remove typing indicator
+  const typing = chatMessages.querySelector('.typing-dots');
+  if (typing) typing.remove();
+
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `<div class="msg-bubble">${escapeHtml(text)}</div>`;
+  chatMessages.appendChild(div);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function showTyping() {
+  const existing = chatMessages.querySelector('.typing-dots');
+  if (existing) return;
+  const div = document.createElement('div');
+  div.className = 'typing-dots';
+  div.innerHTML = '<span></span><span></span><span></span>';
+  chatMessages.appendChild(div);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function escapeHtml(text) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  return d.innerHTML;
+}
+
+// ── Send text ──────────────────────────────────────────────
+function sendText() {
+  const text = textInput.value.trim();
+  if (!text || !ws || ws.readyState !== 1) return;
+
+  addMessage('user', text);
+  showTyping();
+  ws.send(JSON.stringify({ type: 'text', text }));
+  textInput.value = '';
+}
+
+// ── Voice recording ────────────────────────────────────────
+async function startRecording() {
+  if (isRecording) return;
+  stopSpeaking();
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+    audioChunks = [];
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0) audioChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      if (audioChunks.length === 0) return;
+
+      const blob = new Blob(audioChunks, { type: 'audio/webm' });
+
+      // If using browser-side ASR
+      if (typeof webkitSpeechRecognition !== 'undefined' || typeof SpeechRecognition !== 'undefined') {
+        // Already handled by SpeechRecognition below
+        return;
+      }
+
+      // Server-side ASR
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const b64 = reader.result.split(',')[1];
+        ws.send(JSON.stringify({ type: 'audio', audio: b64 }));
+        showTyping();
+      };
+      reader.readAsDataURL(blob);
+    };
+
+    mediaRecorder.start();
+    isRecording = true;
+    micBtn.classList.add('recording');
+    micBtn.textContent = '⏹';
+    setStatus('listening');
+
+    // Use browser SpeechRecognition for real-time
+    startBrowserASR();
+
+  } catch(e) {
+    console.error('Mic access failed:', e);
+    alert('无法访问麦克风，请检查浏览器权限。');
+  }
+}
+
+function stopRecording() {
+  if (!isRecording) return;
+  isRecording = false;
+  micBtn.classList.remove('recording');
+  micBtn.textContent = '🎤';
+
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop();
+  }
+  stopBrowserASR();
+}
+
+// ── Browser Speech Recognition ─────────────────────────────
+let speechRecognition = null;
+
+function startBrowserASR() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+
+  speechRecognition = new SR();
+  speechRecognition.lang = 'zh-CN';
+  speechRecognition.interimResults = false;
+  speechRecognition.maxAlternatives = 1;
+
+  speechRecognition.onresult = (e) => {
+    const text = e.results[0][0].transcript;
+    if (text.trim()) {
+      addMessage('user', text);
+      showTyping();
+      ws.send(JSON.stringify({ type: 'text', text }));
+    }
+  };
+
+  speechRecognition.onerror = (e) => {
+    console.warn('ASR error:', e.error);
+    if (e.error !== 'aborted') setStatus('idle');
+  };
+
+  speechRecognition.onend = () => {
+    if (!isRecording) setStatus('idle');
+  };
+
+  speechRecognition.start();
+}
+
+function stopBrowserASR() {
+  if (speechRecognition) {
+    speechRecognition.abort();
+    speechRecognition = null;
+  }
+}
+
+// ── Audio playback ─────────────────────────────────────────
+function playAudio(b64) {
+  stopSpeaking();
+
+  const bytes = atob(b64);
+  const arr = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+  const blob = new Blob([arr], { type: 'audio/mp3' });
+  const url = URL.createObjectURL(blob);
+
+  currentAudio = new Audio(url);
+  currentAudio.onplay = () => setStatus('speaking');
+  currentAudio.onended = () => {
+    setStatus('idle');
+    speakingVideo.style.display = 'none';
+    currentAudio = null;
+    URL.revokeObjectURL(url);
+  };
+  currentAudio.onerror = () => setStatus('idle');
+  currentAudio.play().catch(e => console.warn('Audio play failed:', e));
+}
+
+function stopSpeaking() {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+  }
+  speakingVideo.style.display = 'none';
+  setStatus('idle');
+}
+
+// ── Speaking video (lip-synced) ────────────────────────────
+function playSpeakingVideo(b64) {
+  const bytes = atob(b64);
+  const arr = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+  const blob = new Blob([arr], { type: 'video/mp4' });
+  const url = URL.createObjectURL(blob);
+
+  speakingVideo.src = url;
+  speakingVideo.style.display = 'block';
+  speakingVideo.play().catch(e => console.warn('Video play failed:', e));
+
+  speakingVideo.onended = () => {
+    speakingVideo.style.display = 'none';
+    URL.revokeObjectURL(url);
+  };
+}
+
+// ── Avatar upload ──────────────────────────────────────────
+async function uploadAvatar(input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const resp = await fetch('/api/upload-avatar', { method: 'POST', body: formData });
+    const data = await resp.json();
+
+    if (data.type === 'video') {
+      showAvatarVideo(data.path);
+    } else {
+      showAvatarImage(data.path);
+    }
+  } catch(e) {
+    console.error('Upload failed:', e);
+    // Fallback: show locally
+    const url = URL.createObjectURL(file);
+    if (file.type.startsWith('video')) showAvatarVideo(url);
+    else showAvatarImage(url);
+  }
+
+  input.value = '';
+}
+
+function showAvatarVideo(src) {
+  avatarVideo.src = src;
+  avatarVideo.style.display = 'block';
+  avatarImage.style.display = 'none';
+  avatarPlaceholder.style.display = 'none';
+}
+
+function showAvatarImage(src) {
+  avatarImage.src = src;
+  avatarImage.style.display = 'block';
+  avatarVideo.style.display = 'none';
+  avatarPlaceholder.style.display = 'none';
+}
+
+// ── Persona switch ─────────────────────────────────────────
+function switchPersona(key) {
+  currentPersona = key;
+  renderPersonaTabs();
+  chatMessages.innerHTML = '';
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'switch_persona', persona: key }));
+  }
+}
+
+// ── Settings ───────────────────────────────────────────────
+function toggleSettings() {
+  document.getElementById('settingsPanel').classList.toggle('open');
+}
+
+function applySettings() {
+  const knowledge = document.getElementById('cfgKnowledge').value;
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'set_knowledge', knowledge }));
+  }
+  toggleSettings();
+}
+
+// ── Boot ───────────────────────────────────────────────────
+init();
+</script>
+
+</body>
+</html>

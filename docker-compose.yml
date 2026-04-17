@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # ── 核心数字人服务 ──────────────────────────────────────
+  digital-human:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./uploads:/app/uploads
+      - ./static:/app/static
+    environment:
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_API_BASE=${LLM_API_BASE:-https://api.deepseek.com/v1}
+      - LLM_MODEL=${LLM_MODEL:-deepseek-chat}
+      - TTS_ENGINE=${TTS_ENGINE:-edge-tts}
+      - TTS_VOICE=${TTS_VOICE:-zh-CN-XiaoxiaoNeural}
+    restart: unless-stopped
+
+  # ── 可选: Ollama 本地 LLM ──────────────────────────────
+  # 取消注释以启用本地大模型
+  # ollama:
+  #   image: ollama/ollama
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ollama_data:/root/.ollama
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - capabilities: [gpu]
+  #   restart: unless-stopped
+
+  # ── 可选: Nginx 反向代理 ───────────────────────────────
+  # nginx:
+  #   image: nginx:alpine
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./nginx.conf:/etc/nginx/nginx.conf
+  #     - ./ssl:/etc/nginx/ssl
+  #   depends_on:
+  #     - digital-human
+  #   restart: unless-stopped
+
+# volumes:
+#   ollama_data:

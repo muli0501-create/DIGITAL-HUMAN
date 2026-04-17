@@ -1,0 +1,74 @@
+# ╔══════════════════════════════════════════════════════════════╗
+# ║              数字人对话系统 - 配置文件                       ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+server:
+  host: "0.0.0.0"
+  port: 8000
+
+# 默认人设 (customer_service / live_host / teacher / assistant)
+default_persona: "customer_service"
+
+# ── LLM 大语言模型 ────────────────────────────────────────────
+# 支持所有 OpenAI 兼容接口
+llm:
+  # DeepSeek (推荐，便宜好用)
+  api_base: "https://api.siliconflow.cn/v1"
+  api_key: "sk-ivrwmfudafefkaqvcluzfqawaluqzacrdlsuyraptymcgkyx"  # 填写你的 API Key，或设置环境变量 LLM_API_KEY
+  model: "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B"
+
+  # Ollama 本地部署
+  # api_base: "http://localhost:11434/v1"
+  # api_key: "ollama"
+  # model: "qwen2.5:7b"
+
+  # OpenAI
+  # api_base: "https://api.openai.com/v1"
+  # api_key: ""
+  # model: "gpt-4o-mini"
+
+  max_tokens: 512
+  temperature: 0.7
+  timeout: 30
+
+# ── TTS 语音合成 ──────────────────────────────────────────────
+tts:
+  # 引擎选择: edge-tts / cosyvoice / gpt-sovits / api
+  engine: "edge-tts"
+
+  # Edge-TTS 声音 (免费，推荐)
+  # 女声: zh-CN-XiaoxiaoNeural / zh-CN-XiaohanNeural / zh-CN-XiaomengNeural
+  # 男声: zh-CN-YunxiNeural / zh-CN-YunjianNeural
+  voice: "zh-CN-XiaoxiaoNeural"
+  rate: "+0%"  # 语速调整: -50% ~ +100%
+
+  # CosyVoice / GPT-SoVITS 服务地址
+  # api_url: "http://localhost:9880/tts"
+
+# ── ASR 语音识别 ──────────────────────────────────────────────
+asr:
+  # 引擎选择: browser (前端识别，零配置) / funasr / whisper / api
+  engine: "browser"
+
+  # FunASR 模型路径 (可选)
+  # model_path: "iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch"
+
+  # Whisper 模型大小: tiny / base / small / medium / large
+  # model_path: "base"
+
+  language: "zh"
+
+# ── 真人面部驱动 ──────────────────────────────────────────────
+face:
+  # 引擎选择: idle_video / wav2lip / sadtalker / latentsync / heygem_api / none
+  engine: "wav2lip"
+
+  # 真人参考图片/视频路径 (通过网页上传或手动设置)
+  reference_image: "uploads/my-photo.jpg"   # 如: uploads/avatar.jpg
+  reference_video: ""   # 如: uploads/avatar.mp4
+
+  # Wav2Lip 模型路径
+  checkpoint_path: "checkpoints/wav2lip_gan.pth"
+
+  # HeyGem API 地址
+  # api_url: "http://localhost:8080/api/generate"
